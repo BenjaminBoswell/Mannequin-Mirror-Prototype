@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mannequin Mirror · Animation Studio</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#top"><span class="brand-icon">M<span>·</span></span> MANNEQUIN MIRROR</a>
+    <div>
+      <span class="connection-dot" id="connection-dot"></span>
+      <span id="connection">Checking database</span>
+    </div>
+  </header>
+
+  <main id="top">
+    <div class="intro">
+      <div>
+        <p class="eyebrow">STOP MOTION / POSE LAB</p>
+        <h1>Build a pose, <em>frame by frame.</em></h1>
+        <p>Shape a stick figure in two views, then turn your poses into an animation.</p>
+      </div>
+    </div>
+
+    <!-- The front and side views use the same set of 3D points. -->
+    <section aria-label="Pose editor">
+      <div class="view-grid">
+        <article class="card view-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">FRONT VIEW</p>
+              <h3>X + Y</h3>
+            </div>
+            <span class="axis-badge">X ↔ &nbsp; Y ↕</span>
+          </div>
+          <svg id="front-view" class="rig-view" viewBox="0 0 420 420" role="img" aria-label="Front view. Use the joint selector and coordinate fields to edit without dragging."></svg>
+          <p class="hint">Changes width and height. Depth (Z) stays the same.</p>
+          <label class="length-option"><input type="checkbox" id="lock-lengths" checked> Keep bone lengths</label>
+        </article>
+
+        <article class="card view-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">SIDE VIEW</p>
+              <h3>Z + Y</h3>
+            </div>
+            <label class="side-control">Show side
+              <select id="side">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </label>
+          </div>
+          <svg id="side-view" class="rig-view" viewBox="0 0 420 420" role="img" aria-label="Side view. Use the joint selector and coordinate fields to edit without dragging."></svg>
+          <p class="hint">Changes depth and height. Width (X) stays the same.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Capturing a frame copies the current pose into the selected animation. -->
+    <section class="animation-section" aria-label="Animation controls">
+      <div class="animation-grid">
+        <article class="card animation-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">YOUR ANIMATIONS</p>
+              <h3>Choose a sequence</h3>
+            </div>
+          </div>
+          <div class="animation-picker">
+            <label>Animation
+              <select id="animation-select"></select>
+            </label>
+            <button id="new-animation" class="button secondary">New animation</button>
+          </div>
+          <div class="animation-picker">
+            <label>Animation name
+              <input id="animation-name" maxlength="100" value="My animation">
+            </label>
+            <label>Frames per second
+              <input id="fps" type="number" min="1" max="60" value="6">
+            </label>
+          </div>
+          <div class="button-row">
+            <button id="add-frame" class="button primary">+ Capture frame</button>
+            <button id="update-frame" class="button secondary">Update selected</button>
+            <button id="delete-frame" class="button secondary">Delete frame</button>
+          </div>
+          <p class="hint">Capture adds a copy of the current pose. Select a frame, edit it, then choose Update selected.</p>
+        </article>
+
+        <article class="card animation-card">
+          <div class="card-heading">
+            <div>
+              <p class="eyebrow">FRAME STRIP</p>
+              <h3 id="frame-heading">No frames yet</h3>
+            </div>
+            <span class="axis-badge" id="frame-count">0 FRAMES</span>
+          </div>
+          <div id="frame-list" class="frame-list" aria-label="Animation frames"></div>
+          <div class="button-row">
+            <button id="play" class="button primary">▶ Play</button>
+            <button id="save" class="button secondary">Save animation</button>
+          </div>
+          <p class="hint" id="save-hint">Animations are kept in this browser. Connect MySQL to save them to the database.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Numeric coordinates give another way to edit the selected point. -->
+    <section class="editor-controls card" aria-label="Selected point coordinates">
+      <div class="control-heading">
+        <div>
+          <p class="eyebrow">SELECTED POINT</p>
+          <h3 id="selected-name">Pelvis</h3>
+        </div>
+        <span id="point-origin" class="source-tag">MANUAL</span>
+      </div>
+      <div class="coordinates-grid">
+        <label>Joint<select id="joint-select"></select></label>
+        <label>X <span>cm</span><input id="coord-x" type="number" step="0.1"></label>
+        <label>Y <span>cm</span><input id="coord-y" type="number" step="0.1"></label>
+        <label>Z <span>cm</span><input id="coord-z" type="number" step="0.1"></label>
+        <button id="apply-coordinates" class="button secondary">Apply coordinates</button>
+      </div>
+      <div class="editor-options">
+        <div>
+          <button id="discard-edits" class="text-button">Discard pose edits</button>
+          <button id="reset-pose" class="text-button">Reset to neutral pose</button>
+        </div>
+      </div>
+      <p class="hint">Bone lengths and hand/foot movement are approximations. Device positions are shown as received.</p>
+    </section>
+
+    <!-- Charts use stored data; the XYZ chart changes with the selected joint. -->
+    <details class="card charts-section">
+      <summary>Explore the data charts</summary>
+      <div class="charts-grid">
+        <div>
+          <p class="eyebrow">DEVICE DATA</p>
+          <h3>Readings by scenario</h3>
+          <svg id="scenario-chart" class="chart" viewBox="0 0 420 190" role="img" aria-label="Number of device sensor readings per collection scenario"></svg>
+          <p class="hint">Each sensor in a saved device capture counts as one reading.</p>
+        </div>
+        <div>
+          <p class="eyebrow">DEVICE DATA</p>
+          <h3>Readings by sensor</h3>
+          <svg id="sensor-chart" class="chart" viewBox="0 0 420 190" role="img" aria-label="Number of saved device readings for each sensor"></svg>
+          <p class="hint">Demo and manually edited poses are not included.</p>
+        </div>
+        <div>
+          <p class="eyebrow">SELECTED POINT</p>
+          <h3 id="trace-heading">Joint coordinates by frame</h3>
+          <svg id="coordinate-chart" class="chart" viewBox="0 0 420 190" role="img" aria-label="Selected joint XYZ across animation frames"></svg>
+          <p class="hint"><span class="chart-x">● X</span> &nbsp; <span class="chart-y">● Y</span> &nbsp; <span class="chart-z">● Z</span> &nbsp; · Select a different joint to change the chart.</p>
+        </div>
+      </div>
+    </details>
+
+    <!-- This feed is empty until a position-tracking device sends data. -->
+    <section class="live-section card" aria-labelledby="live-heading">
+      <div>
+        <p class="eyebrow">DEVICE INPUT</p>
+        <h2 id="live-heading">Connect the physical model</h2>
+        <p>Six tracked points can be received in the same XYZ space: shoulders, elbows, and hands. Other joints remain manual.</p>
+      </div>
+      <div class="live-controls">
+        <span id="live-status" class="source-tag">NO POSITION DATA</span>
+        <label><input type="checkbox" id="follow-live"> Follow live positions</label>
+        <button id="apply-live" class="button secondary" disabled>Apply latest reading</button>
+      </div>
+      <p class="hint">The MPU6050 sketch reports tilt, not XYZ; a position tracker and adapter are needed for this feed.</p>
+      <div class="phone-captures">
+        <label>Phone captures
+          <select id="phone-captures" aria-label="Saved phone captures">
+            <option value="">No saved phone captures</option>
+          </select>
+        </label>
+        <button id="use-phone-capture" class="button secondary" disabled>Use as frame</button>
+      </div>
+      <p class="hint">Phone points are approximate. Right-arm captures use the shoulder reference; full-body captures use the pelvis. Untracked joints stay in your current pose. Choose Save animation to store the merged frame.</p>
+    </section>
+
+    <p id="message" class="message" role="status" aria-live="polite"></p>
+    <footer>
+      <span>MANNEQUIN MIRROR · POSE LAB</span>
+      <span>Y-UP · CENTIMETERS · PROTOTYPE</span>
+    </footer>
+  </main>
+</body>
+</html>

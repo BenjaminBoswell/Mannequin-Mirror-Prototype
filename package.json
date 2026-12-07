@@ -1,0 +1,20 @@
+{
+  "name": "mannequin-mirror-prototype",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A prototype for recording and viewing an arm pose",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "migrate": "node migrate-schema.js",
+    "test": "node --test tests/*.test.js",
+    "test:sms": "node --experimental-test-module-mocks --test tests/sms.integration.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "mysql2": "^3.12.0",
+    "twilio": "^6.3.1"
+  }
+}
