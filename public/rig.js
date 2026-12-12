@@ -1,21 +1,15 @@
-// The starting skeleton records joint positions, parent names and lengths.
-// All points are in the same world space: centimeters, with Y pointing up.
-export function makeRig(map) {
-  const definitions = map.joints;
-  const names = Object.keys(definitions);
-  const neutral = Object.fromEntries(names.map(name => {
-    const { x, y, z } = definitions[name];
-    return [name, { x, y, z }];
-  }));
-  return { definitions, names, neutral };
-}
+import { names, parents } from './markers.js';
 
-export function copyPose(pose) {
-  return Object.fromEntries(Object.entries(pose).map(([name, point]) => [name, { ...point }]));
-}
+//Each phone frame can come from 2 sets of sized mannequins that i have (will make more in the future)
 
-export function jointLabel(name) {
-  return name.split('_').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+export function rigFrom(markers) {
+  const definitions = {};
+  for (const name of names) {
+    const point = markers[name], parent = markers[parents[name]];
+    const restLengthCm = parent ? Math.hypot(point.x - parent.x, point.y - parent.y, point.z - parent.z) : 0;
+    definitions[name] = { parent: parents[name], restLengthCm };
+  }
+  return { definitions, names };
 }
 
 function descendants(rig, name) {
@@ -36,8 +30,7 @@ function shiftBranch(rig, pose, name, delta) {
   return moved;
 }
 
-// Project a point onto a circle in the two editable axes. The hidden axis
-// remains untouched; the 3D length still includes its hidden-axis difference.
+//Project a point onto a circle that can be edited on two axis.
 function constrainToParent(rig, pose, name, target, horizontal, vertical, hidden) {
   const parentName = rig.definitions[name].parent;
   if (!parentName) return target;
@@ -57,9 +50,9 @@ function constrainToParent(rig, pose, name, target, horizontal, vertical, hidden
   return { ...target, [horizontal]: parent[horizontal] + dx / distance * radius, [vertical]: parent[vertical] + dy / distance * radius };
 }
 
-// A simple two-bone IK solver lets an artist drag a hand or foot. It chooses
-// the elbow/knee solution nearest its previous position.
-function solveLimb(rig, pose, endName, target, horizontal, vertical, hidden) {
+
+// makes a root at its head and pelvis and is some math i dont understand the comments below is explained by the machine that helped me develop it.
+function solveChain(rig, pose, endName, target, horizontal, vertical, hidden) {
   const middleName = rig.definitions[endName].parent;
   const rootName = rig.definitions[middleName]?.parent;
   if (!rootName) return null;
@@ -70,33 +63,62 @@ function solveLimb(rig, pose, endName, target, horizontal, vertical, hidden) {
   const secondLength = rig.definitions[endName].restLengthCm;
   const firstDepth = middle[hidden] - root[hidden];
   const secondDepth = end[hidden] - middle[hidden];
-  if (Math.abs(firstDepth) > firstLength || Math.abs(secondDepth) > secondLength) return null;
+  if (Math.abs(firstDepth) > firstLength + 1e-8 || Math.abs(secondDepth) > secondLength + 1e-8) return null;
   const a = Math.sqrt(Math.max(0, firstLength ** 2 - firstDepth ** 2));
   const b = Math.sqrt(Math.max(0, secondLength ** 2 - secondDepth ** 2));
-  let dx = target[horizontal] - root[horizontal];
-  let dy = target[vertical] - root[vertical];
-  let distance = Math.hypot(dx, dy);
-  if (distance < 0.00001) { dx = 1; dy = 0; distance = 1; }
-  const ux = dx / distance;
-  const uy = dy / distance;
-  const reach = Math.max(Math.abs(a - b) + 0.00001, Math.min(a + b - 0.00001, distance));
+  if (a + b < 0.00001) return null;
+  const dx = target[horizontal] - root[horizontal];
+  const dy = target[vertical] - root[vertical];
+  const distance = Math.hypot(dx, dy);
+  // When the target lands on the root, keep its last direction of travel.
+  const rayX = distance > 1e-8 ? dx : end[horizontal] - root[horizontal];
+  const rayY = distance > 1e-8 ? dy : end[vertical] - root[vertical];
+  const rayLength = Math.hypot(rayX, rayY);
+  const ux = rayLength ? rayX / rayLength : 0;
+  const uy = rayLength ? rayY / rayLength : -1;
+  const reach = Math.max(Math.abs(a - b), Math.min(a + b, distance));
+  if (reach < 1e-8) {
+    // Equal links can fold onto their root without choosing a new middle joint.
+    end[horizontal] = root[horizontal];
+    end[vertical] = root[vertical];
+    return [middleName, endName];
+  }
   const along = (a * a - b * b + reach * reach) / (2 * reach);
   const offset = Math.sqrt(Math.max(0, a * a - along * along));
   const baseX = root[horizontal] + ux * along;
   const baseY = root[vertical] + uy * along;
-  const candidates = [1, -1].map(sign => ({ x: baseX - uy * offset * sign, y: baseY + ux * offset * sign }));
-  candidates.sort((p, q) => Math.hypot(p.x - middle[horizontal], p.y - middle[vertical]) - Math.hypot(q.x - middle[horizontal], q.y - middle[vertical]));
-  middle[horizontal] = candidates[0].x;
-  middle[vertical] = candidates[0].y;
+  const normalX = -uy;
+  const normalY = ux;
+  const previousBend = (middle[horizontal] - baseX) * normalX + (middle[vertical] - baseY) * normalY;
+  let sign = previousBend < 0 ? -1 : 1;
+  if (endName.endsWith('_leg_3')) {
+    // In the front-facing mannequin's Z/Y view, the knee bends toward the camera.
+    sign = -1;
+  } else if (endName.endsWith('_hand') && Math.abs(previousBend) < 1e-6) {
+    // A straight arm has two equally close elbows. Prefer the one farther
+    // from the camera when the hand is reaching forward.
+    sign = normalX >= 0 ? 1 : -1;
+  } else if (endName === 'head' && baseX + sign * normalX * offset > root.z) {
+    // If one branch would send the chest behind the pelvis, use the
+    // front-leaning solution for this approaching head target.
+    sign = normalX > 0 ? -1 : 1;
+  }
+  // The chest carries both shoulders and their arms with it. Shifting all
+  // descendants also works for an elbow or knee, whose only child is the tip.
+  const moved = shiftBranch(rig, pose, middleName, {
+    [horizontal]: baseX + sign * normalX * offset - middle[horizontal],
+    [vertical]: baseY + sign * normalY * offset - middle[vertical]
+  });
   end[horizontal] = root[horizontal] + ux * reach;
   end[vertical] = root[vertical] + uy * reach;
-  return [middleName, endName];
+  return moved;
 }
 
 export function moveInPlane(rig, pose, name, horizontal, vertical, target, locked) {
   const hidden = ['x', 'y', 'z'].find(axis => axis !== horizontal && axis !== vertical);
-  if (locked && /_(hand|foot)$/.test(name)) {
-    return solveLimb(rig, pose, name, target, horizontal, vertical, hidden);
+  const approaching = horizontal === 'z' && target.z < pose[name].z - 1e-5;
+  if (locked && approaching && (name === 'head' || /_(hand|leg_3)$/.test(name))) {
+    return solveChain(rig, pose, name, target, horizontal, vertical, hidden);
   }
   const destination = locked ? constrainToParent(rig, pose, name, target, horizontal, vertical, hidden) : target;
   if (!destination) return null;
