@@ -27,10 +27,13 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
   const viewer = el('source');
   const sideFilter = el('half');
   const sidePreference = 'mannequin-mirror-side-view';
+  const viewerPreference = 'techno-voodoo-viewer';
+  let preferLive = false;
   try {
+    preferLive = localStorage.getItem(viewerPreference) === 'live';
     const savedSide = localStorage.getItem(sidePreference);
     if (savedSide === 'left' || savedSide === 'right') sideFilter.value = savedSide;
-  } catch { /* The filter can still work for this page visit. */ }
+  } catch { /* Both controls still work for this page visit. */ }
   const current = () => animations.find(item => item.id === active);
   const selected = () => frames[index];
 
@@ -56,9 +59,9 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
       stop();
       drag = null;
       index = Math.max(0, frames.length - 1);
-      // A phone capture advances the frame strip while the live rig keeps moving.
-      if (firstOpen) viewer.value = frames.length ? 'frame' : 'live';
-      else if (change.kind !== 'capture') viewer.value = 'frame';
+      // Captures and animation changes move the strip without leaving LIVE.
+      if (firstOpen) viewer.value = preferLive || !frames.length ? 'live' : 'frame';
+      else if (change.kind === 'append') viewer.value = 'frame';
     } else if (data.replace) {
       const found = frames.findIndex(frame => frame.id === oldId);
       index = found >= 0 ? found : Math.max(0, Math.min(index, frames.length - 1));
@@ -230,7 +233,15 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
     renderControls();
     renderPose();
   };
-  viewer.onchange = () => { stop(); live = null; renderControls(); renderPose(); };
+  viewer.onchange = () => {
+    stop();
+    live = null;
+    preferLive = viewer.value === 'live';
+    try { localStorage.setItem(viewerPreference, viewer.value); }
+    catch { /* The viewer can still be changed without saving the preference. */ }
+    renderControls();
+    renderPose();
+  };
   sideFilter.onchange = () => {
     renderPose();
     try { localStorage.setItem(sidePreference, sideFilter.value); }
