@@ -67,22 +67,37 @@
         <!--Animation selection and current frame strip beneath the display windows-->
         <section class="controls-grid" id="animations" aria-label="Animation controls">
             <article>
-                <div class="tools">
+                <div class="card-heading">
                     <h2>Your animations</h2>
-                    <div class="tools">
-                        <label>Current animation <select id="sequence"></select></label>
-                        <button id="new-sequence">New animation</button>
-                    </div>
-                    <div class="tools">
-                        <label>Name <input id="sequence-name" maxlength="100"></label>
-                        <label>Frames / sec <input id="fps" type="number" min="1" max="60"></label>
-                    </div>
-                    <p class="hint">Animations and frame edits are saved in this browser.</p>
+                    <button class="text-button" id="manage-animations" aria-haspopup="dialog">Delete animations…</button>
+                </div>
+                <div class="tools">
+                    <label>Current animation <select id="sequence"></select></label>
+                    <button id="new-sequence">New animation</button>
+                </div>
+                <div class="tools">
+                    <label>Name <input id="sequence-name" maxlength="100"></label>
+                    <label>Frames / sec <input id="fps" type="number" min="1" max="60"></label>
+                </div>
+                <p class="hint">Animations and frame edits are saved in this browser.</p>
+                <div class="tools">
                     <button class="text-button" id="export-animations">Export animations</button>
                     <button class="text-button" id="import-animations">Import animations</button>
                     <input type="file" id="animation-file" accept=".json,application/json" hidden>
                     <span class="hint" id="transfer-status" role="status"></span>
                 </div>
+                <dialog id="animation-cleanup" aria-labelledby="cleanup-title" aria-describedby="cleanup-note">
+                    <h2 id="cleanup-title">Delete animations</h2>
+                    <p class="hint" id="cleanup-note">This removes animations and frames from this browser only.
+                        Phone captures stay in MySQL and Marker history. Export first if you need a backup.</p>
+                    <label class="check"><input type="checkbox" id="select-all"> Select all</label>
+                    <div id="cleanup-list"></div>
+                    <p class="hint" id="cleanup-count" role="status"></p>
+                    <div class="tools">
+                        <button id="cancel-cleanup">Cancel</button>
+                        <button id="delete-selected" disabled>Delete selected</button>
+                    </div>
+                </dialog>
             </article>
             <article>
                 <div class="card-heading">

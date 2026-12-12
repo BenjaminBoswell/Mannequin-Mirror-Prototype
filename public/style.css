@@ -191,6 +191,7 @@ article {
 
 .card-heading {
     justify-content: space-between;
+    flex-wrap: wrap;
 }
 
 label {
@@ -264,6 +265,26 @@ input[type="number"] {
 .check input {
     min-height: auto;
 }
+
+/* Browser library cleanup */
+#manage-animations { color: #963a30; }
+#delete-selected { background: #963a30; color: white; border-color: transparent; }
+#delete-selected:hover:enabled { background: #79281f; }
+
+dialog {
+    width: min(28rem, 94vw);
+    padding: 22px;
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    color: inherit;
+}
+
+dialog::backdrop { background: #12272380; }
+dialog .check { padding: 10px 0; cursor: pointer; overflow-wrap: anywhere; }
+dialog .check input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--accent); }
+dialog .tools { justify-content: flex-end; margin-bottom: 0; }
+#cleanup-list { max-height: 37vh; overflow: auto; border-block: 1px solid var(--edge); }
+#cleanup-list small { margin-left: auto; white-space: nowrap; }
 
 .strip {
     display: flex;

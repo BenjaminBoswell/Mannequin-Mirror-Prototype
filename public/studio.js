@@ -47,6 +47,7 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
     const oldId = selected()?.id;
     const data = await library.read(active, frames.at(-1)?.id || 0, change.kind);
     const switched = data.active !== active;
+    if (switched) el('transfer-status').textContent = '';
     active = data.active;
     animations = data.animations;
     showFrameCounts(animations);
@@ -156,23 +157,27 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
       limbHints: poseHints(original), spineIK: original?.spineIK }).catch(report);
   }
   async function switchAnimation(id) {
-    el('sequence').disabled = el('new-sequence').disabled = true;
+    el('sequence').disabled = el('new-sequence').disabled = el('manage-animations').disabled = true;
     try {
       const boundary = await captureBoundary();
       if (id) await library.choose(id, boundary);
       else {
-        await library.create('Animation ' + (animations.length + 1), boundary);
+        // Deleting a timeline can leave a gap in the numbered names.
+        let number = animations.length + 1;
+        while (animations.some(item => item.name === 'Animation ' + number)) number++;
+        await library.create('Animation ' + number, boundary);
         el('sequence-name').select();
       }
       if (boundary === null) {
         el('connection-status').textContent = 'Offline switch · unread captures will go to this animation.';
       }
     } catch (error) { report(error); }
-    finally { el('sequence').disabled = el('new-sequence').disabled = false; }
+    finally { el('sequence').disabled = el('new-sequence').disabled = el('manage-animations').disabled = false; }
   }
   el('new-sequence').onclick = () => switchAnimation();
   // Transfer animations between browser addresses with a local file.
   const transfer = el('transfer-status');
+  setupCleanup(() => animations, library, captureBoundary, transfer);
   const fileInput = el('animation-file');
   el('export-animations').onclick = async () => {
     try {
@@ -284,6 +289,78 @@ export async function setupStudio(captureBoundary, showFrameCounts) {
       live = pose;
       liveError = error;
       if (viewer.value === 'live') renderPose();
+    }
+  };
+}
+
+// Take a snapshot so a capture arriving during review cannot change what was selected.
+function setupCleanup(getAnimations, library, captureBoundary, status) {
+  const dialog = el('animation-cleanup');
+  const list = el('cleanup-list');
+  const all = el('select-all');
+  const remove = el('delete-selected');
+  const cancel = el('cancel-cleanup');
+  const count = el('cleanup-count');
+  let items = [];
+  const selected = () => items.filter(item => item.box.checked);
+  const amount = (n, word) => n.toLocaleString() + ' ' + word + (n === 1 ? '' : 's');
+
+  function updateCount() {
+    const chosen = selected();
+    const frames = chosen.reduce((sum, item) => sum + item.frameCount, 0);
+    all.checked = chosen.length === items.length;
+    all.indeterminate = chosen.length > 0 && !all.checked;
+    remove.disabled = !chosen.length;
+    count.textContent = amount(chosen.length, 'animation') + ' · ' + amount(frames, 'frame') + ' selected';
+  }
+
+  el('manage-animations').onclick = () => {
+    list.replaceChildren();
+    items = getAnimations().map(animation => {
+      const label = document.createElement('label');
+      label.className = 'check';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = animation.id;
+      const size = document.createElement('small');
+      size.textContent = amount(animation.frameCount, 'frame');
+      const current = box.value === el('sequence').value ? ' (current)' : '';
+      label.append(box, animation.name + current, size);
+      list.append(label);
+      return { ...animation, box };
+    });
+    updateCount();
+    dialog.showModal();
+  };
+  list.onchange = updateCount;
+  all.onchange = () => {
+    for (const item of items) item.box.checked = all.checked;
+    updateCount();
+  };
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = event => { if (cancel.disabled) event.preventDefault(); };
+  remove.onclick = async () => {
+    const chosen = selected();
+    const frames = chosen.reduce((sum, item) => sum + item.frameCount, 0);
+    const names = chosen.length === 1 ? '“' + chosen[0].name + '”' : amount(chosen.length, 'animation');
+    const fresh = all.checked ? ' A new empty animation will open.' : '';
+    const message = 'Delete ' + names + ' and ' + amount(frames, 'frame') + ' from this browser?' +
+      fresh + '\n\nThis cannot be undone. Phone captures in MySQL will be kept.';
+    if (!chosen.length || !window.confirm(message)) return;
+
+    cancel.disabled = remove.disabled = all.disabled = true;
+    for (const item of items) item.box.disabled = true;
+    count.textContent = 'Updating the library…';
+    try {
+      await library.deleteAnimations(chosen, await captureBoundary());
+      const destination = el('sequence').selectedOptions[0].textContent;
+      status.textContent = 'Deleted ' + amount(chosen.length, 'animation') + ' and ' +
+        amount(frames, 'frame') + '. New captures go to “' + destination + '”.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      cancel.disabled = all.disabled = false;
+      dialog.close();
     }
   };
 }
