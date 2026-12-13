@@ -77,7 +77,7 @@ export function createApp(db = pool) {
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.' });
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Pose exceeds the upload limit.' });
     console.error('Pose storage unavailable', error.code || error.name);
-    res.status(503).json({ error: 'MySQL is unavailable. Check the connection and phone_rig_poses table.' });
+    res.status(503).json({ error: 'MySQL is unavailable. Check the connection and run npm run setup-db.' });
   });
   return app;
 }

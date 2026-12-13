@@ -1,17 +1,36 @@
 import { readPose } from './phone-pose.js';
+import { names } from './public/markers.js';
 
 const pageSize = 100;
 const decode = value => typeof value === 'string' ? JSON.parse(value) : value;
 
-//A phone tap creates the 15 xy and z values and their calibrated points
+// One POSE tap saves one animation frame and its 15 joint readings together.
 export async function saveCapture(db, pose) {
   const { markers, ...info } = pose;
   const createdAt = new Date();
-  const [result] = await db.execute(
-    'INSERT INTO phone_rig_poses (created_at, rig_points, pose_info) VALUES (?, ?, ?)',
-    [createdAt, JSON.stringify(markers), JSON.stringify(info)]
-  );
-  return { id: result.insertId, createdAt, ...pose };
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [result] = await connection.execute(
+      'INSERT INTO phone_rig_poses (created_at, rig_points, pose_info) VALUES (?, ?, ?)',
+      [createdAt, JSON.stringify(markers), JSON.stringify(info)]
+    );
+    const joints = names.map(name => {
+      const { x, y, z } = markers[name];
+      return [result.insertId, name, x, y, z];
+    });
+    await connection.query(
+      'INSERT INTO joint_positions (phone_rig_poses_id, joint_name, x, y, z) VALUES ?',
+      [joints]
+    );
+    await connection.commit();
+    return { id: result.insertId, createdAt, ...pose };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 //history opens up the most recent poses.
@@ -30,23 +49,29 @@ export async function listCaptures(db, cursor, chronological) {
   return { captures, next: rows.at(-1)?.id ?? cursor, more: rows.length === pageSize };
 }
 
-// Count the complete collection in MySQL.
+// Count actual joint rows separately so a frame still counts as one pose.
 export async function collectionSummary(db) {
   const [rows] = await db.query(
-    "SELECT JSON_UNQUOTE(JSON_EXTRACT(pose_info, '$.scenario')) AS scenario, " +
-    'COUNT(*) AS count, MAX(id) AS latest_id ' +
-    'FROM phone_rig_poses GROUP BY scenario'
+    `SELECT JSON_UNQUOTE(JSON_EXTRACT(p.pose_info, '$.scenario')) AS scenario,
+            COUNT(DISTINCT p.id) AS count, MAX(p.id) AS latest_id,
+            COUNT(j.joint_name) AS joint_rows
+     FROM phone_rig_poses AS p
+     LEFT JOIN joint_positions AS j ON j.phone_rig_poses_id = p.id
+     GROUP BY scenario`
   );
   const scenarios = ['Collection 1', 'Collection 2', 'Collection 3', 'Collection 4', 'Unassigned']
-    .map(name => ({ name, count: 0 }));
+    .map(name => ({ name, count: 0, jointRows: 0 }));
   let total = 0;
+  let jointRows = 0;
   let latestId = 0;
   for (const row of rows) {
     const tag = Number(row.scenario);
     const index = Number.isInteger(tag) && tag >= 1 && tag <= 4 ? tag - 1 : 4;
     scenarios[index].count += Number(row.count);
+    scenarios[index].jointRows += Number(row.joint_rows);
     total += Number(row.count);
+    jointRows += Number(row.joint_rows);
     latestId = Math.max(latestId, Number(row.latest_id));
   }
-  return { total, latestId, scenarios };
+  return { total, latestId, jointRows, scenarios };
 }

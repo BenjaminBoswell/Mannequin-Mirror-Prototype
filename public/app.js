@@ -12,9 +12,16 @@ async function get(url) {
 }
 
 async function start() {
+    // MySQL counts every joint. The timeline still advances by one pose.
     async function captureBoundary() {
         try {
             const summary = await (await get('/api/capture-summary')).json();
+            if (Number.isSafeInteger(summary.jointRows)) {
+                document.getElementById('joint-count').textContent =
+                    summary.jointRows.toLocaleString() + ' joint rows in MySQL';
+                document.getElementById('collection-counts').textContent = summary.scenarios
+                    .map(item => item.name + ' (' + item.jointRows.toLocaleString() + ')').join(' · ');
+            }
             return Number.isSafeInteger(summary.latestId) ? summary.latestId : null;
         }catch { return null; }
     }
@@ -27,6 +34,8 @@ async function start() {
     // Resume from the last saved ID, including captures made while offline.
     async function refreshCaptures(){
         try{
+            const previous = chartCursor;
+            const firstLoad = !initialized;
             if (!initialized){
                 recent = await (await get(capturesURL)).json();
                 chartCursor = recent[0]?.id ?? 0;
@@ -53,6 +62,7 @@ async function start() {
                 cursor = next;
                 chartCursor = Math.max(chartCursor, next);
             } while (more);
+            if (firstLoad || chartCursor !== previous) captureBoundary();
             status.textContent = 'Listening for phone captures';
         } catch{
             status.textContent = 'Capture connection interrupted * reconnecting';
